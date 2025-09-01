@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    
+        <script>
+            L_NO_TOUCH = false;
+            L_DISABLE_3D = false;
+        </script>
+    
+    <style>html, body {width: 100%;height: 100%;margin: 0;padding: 0;}</style>
+    <style>#map {position:absolute;top:0;bottom:0;right:0;left:0;}</style>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_a99998bfbf4f4a5224ba6e486a760bbd {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+        
+</head>
+<body>
+    
+    
+            <div style="position: fixed; 
+                        top: 10px; right: 10px; width: 150px;
+                        border:2px solid grey; z-index:9999; font-size:14px;
+                        background-color: white;
+                        padding: 10px;
+                        border-radius: 5px;">
+                <h4 style="margin-bottom: 10px;">Legend</h4>
+                <div style="margin-bottom: 5px;"><i class="fa fa-plus fa-lg" style="color:red"></i> Hospital</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-shield fa-lg" style="color:blue"></i> Police</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-gas-pump fa-lg" style="color:orange"></i> Gas Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-train fa-lg" style="color:purple"></i> Train Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-refresh fa-lg" style="color:yellow"></i> Turn</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-exclamation-triangle fa-lg" style="color:red"></i> Blind Spot</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-flag fa-lg" style="color:green"></i> Start</div>
+                <div><i class="fa fa-flag-checkered fa-lg" style="color:red"></i> End</div>
+            </div>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking" style="
+                background-color: green; 
+                color: white; 
+                border: none; 
+                padding: 10px; 
+                margin-bottom: 10px;
+                cursor: pointer;
+            ">Start Tracking</button>
+            <div id="gps-status">GPS: Not Connected</div>
+            <div id="gps-coordinates"></div>
+            <div id="tracking-info"></div>
+        </div>
+        <script>
+        function initGPS() {
+            const startButton = document.getElementById('start-tracking');
+            const gpsStatus = document.getElementById('gps-status');
+            const gpsCoordinates = document.getElementById('gps-coordinates');
+            const trackingInfo = document.getElementById('tracking-info');
+            let userMarker = null;
+            let trackingStarted = false;
+            let trackingStartTime = null;
+            let totalDistance = 0;
+            let previousPosition = null;
+
+            function updateGPSMarker(lat, lon) {
+                if (!userMarker) {
+                    userMarker = L.marker([lat, lon], {
+                        icon: L.divIcon({
+                            className: 'custom-gps-marker',
+                            html: `<div style="
+                                width: 30px; 
+                                height: 30px; 
+                                background-color: green; 
+                                border-radius: 50%; 
+                                border: 3px solid white;
+                                box-shadow: 0 0 15px rgba(0,255,0,0.5);
+                            "></div>`,
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        })
+                    }).addTo(map);
+                } else {
+                    // Calculate distance moved
+                    if (previousPosition && trackingStarted) {
+                        const distanceMoved = L.latLng([lat, lon]).distanceTo(previousPosition);
+                        totalDistance += distanceMoved;
+                    }
+                    
+                    userMarker.setLatLng([lat, lon]);
+                    previousPosition = L.latLng([lat, lon]);
+                }
+                
+                // Center map on current location
+                map.setView([lat, lon], map.getZoom());
+            }
+
+            startButton.addEventListener('click', function() {
+                if (!trackingStarted) {
+                    trackingStarted = true;
+                    trackingStartTime = new Date();
+                    startButton.textContent = 'Stop Tracking';
+                    startButton.style.backgroundColor = 'red';
+                    trackingInfo.innerHTML = 'Tracking started...';
+                } else {
+                    trackingStarted = false;
+                    const trackingDuration = (new Date() - trackingStartTime) / 1000 / 60; // minutes
+                    trackingInfo.innerHTML = `
+                        Tracking stopped<br>
+                        Duration: ${trackingDuration.toFixed(2)} minutes<br>
+                        Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                    `;
+                    startButton.textContent = 'Start Tracking';
+                    startButton.style.backgroundColor = 'green';
+                }
+            });
+
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(
+                    function(position) {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        const accuracy = position.coords.accuracy;
+
+                        updateGPSMarker(lat, lon);
+                        
+                        gpsStatus.innerHTML = 'GPS: Connected';
+                        gpsCoordinates.innerHTML = `
+                            Latitude: ${lat.toFixed(6)}<br>
+                            Longitude: ${lon.toFixed(6)}<br>
+                            Accuracy: ${accuracy.toFixed(2)} meters
+                        `;
+
+                        if (trackingStarted) {
+                            trackingInfo.innerHTML = `
+                                Tracking Active<br>
+                                Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                            `;
+                        }
+                    },
+                    function(error) {
+                        gpsStatus.innerHTML = `GPS Error: ${error.message}`;
+                        console.error('Geolocation error:', error);
+                    },
+                    {
+                        enableHighAccuracy: true,
+                        maximumAge: 30000,
+                        timeout: 27000
+                    }
+                );
+            } else {
+                gpsStatus.innerHTML = 'Geolocation not supported';
+            }
+        }
+
+        // Initialize GPS tracking after map load
+        map.whenReady(initGPS);
+        </script>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking">Start Tracking</button>
+            <div id="gps-status">GPS: Disconnected</div>
+        </div>
+        <script>
+        var userMarker = null;
+        document.getElementById('start-tracking').addEventListener('click', function() {
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(function(position) {
+                    var lat = position.coords.latitude;
+                    var lon = position.coords.longitude;
+                    
+                    document.getElementById('gps-status').innerHTML = 
+                        `GPS: Active (${lat.toFixed(6)}, ${lon.toFixed(6)})`;
+                    
+                    if (!userMarker) {
+                        userMarker = L.marker([lat, lon]).addTo(map);
+                    } else {
+                        userMarker.setLatLng([lat, lon]);
+                    }
+                    
+                    map.setView([lat, lon], map.getZoom());
+                });
+            }
+        });
+        </script>
+        
+    
+            <div class="folium-map" id="map_a99998bfbf4f4a5224ba6e486a760bbd" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_a99998bfbf4f4a5224ba6e486a760bbd = L.map(
+                "map_a99998bfbf4f4a5224ba6e486a760bbd",
+                {
+                    center: [9.977072650673668, 76.38453008800451],
+                    crs: L.CRS.EPSG3857,
+                    zoom: 12,
+                    zoomControl: true,
+                    preferCanvas: false,
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_dc93b5256a08dd7ded9f53a3c1b37d66 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {"attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors", "detectRetina": false, "maxNativeZoom": 19, "maxZoom": 19, "minZoom": 0, "noWrap": false, "opacity": 1, "subdomains": "abc", "tms": false}
+            );
+        
+    
+            tile_layer_dc93b5256a08dd7ded9f53a3c1b37d66.addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var poly_line_8cacad565e28b42ae64bfe082b009eb7 = L.polyline(
+                [[9.977210659673439, 76.38438936359059], [9.9772412, 76.384422], [9.97752683305975, 76.38471320250451], [9.977528399999999, 76.3847148], [9.977528399999999, 76.3847148], [9.977762932133848, 76.38494694604881], [9.977764299999999, 76.3849483], [9.977764299999999, 76.3849483], [9.9778852, 76.3848022], [9.977887964653304, 76.38479845213476], [9.9782558, 76.3842998], [9.9782558, 76.3842998], [9.978257457859716, 76.38430198685538], [9.9783213, 76.3843862], [9.978327286950167, 76.38441068394498], [9.978327999999998, 76.3844136], [9.978330000000001, 76.3844383], [9.978329448107903, 76.3844899939255], [9.9783294, 76.3844945], [9.9783186, 76.3845542], [9.978297599999998, 76.3846275], [9.97829708154554, 76.38462869921844], [9.9782532, 76.38473019999999], [9.978209571108305, 76.38481978465875], [9.9782082, 76.38482259999999], [9.9781911, 76.3848908], [9.978191100000187, 76.3849500000001], [9.9781911, 76.38495209999999], [9.9781979, 76.3850212], [9.978225199999999, 76.3850825], [9.978225359841502, 76.38508277549913], [9.9782498, 76.3851249], [9.978266723446174, 76.38514313501122], [9.978289799999999, 76.385168], [9.978516099999998, 76.38532959999999], [9.9786326, 76.3854056], [9.978687899999999, 76.3854281], [9.978738900000002, 76.3854418], [9.9787968, 76.3854513], [9.9788000472727, 76.38545116404336], [9.978858899999999, 76.3854487], [9.978919573331096, 76.38543759638387], [9.9789201, 76.3854375], [9.979038759089642, 76.3853869943239], [9.9790418, 76.3853857], [9.9790783, 76.3853736], [9.9791192, 76.38536669999999], [9.979120581232104, 76.38536697347199], [9.979188899999999, 76.3853805], [9.979310760414307, 76.38542798827703], [9.979313099999999, 76.3854289], [9.9794296, 76.3854877], [9.9794296, 76.3854877], [9.979688692712163, 76.38560302785231], [9.979692, 76.3856045], [9.979692, 76.3856045], [9.979990667300248, 76.38565601111776], [9.9799993, 76.3856575], [9.9799993, 76.3856575], [9.980070869254392, 76.38569843309543]],
+                {"bubblingMouseEvents": true, "color": "blue", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "blue", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.8, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var marker_8678861a24a4c4c126a85325a2f917e0 = L.marker(
+                [9.977528399999999, 76.3847148],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_eed8a30c590948e15bbc638b19f8e468 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_8678861a24a4c4c126a85325a2f917e0.setIcon(icon_eed8a30c590948e15bbc638b19f8e468);
+        
+    
+        var popup_47f3610c009c3209b406f357a4e75eda = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_377b91bd90e65a28190032aba51374d5 = $(`<div id="html_377b91bd90e65a28190032aba51374d5" style="width: 100.0%; height: 100.0%;">Turn Angle: 44.3°</div>`)[0];
+                popup_47f3610c009c3209b406f357a4e75eda.setContent(html_377b91bd90e65a28190032aba51374d5);
+            
+        
+
+        marker_8678861a24a4c4c126a85325a2f917e0.bindPopup(popup_47f3610c009c3209b406f357a4e75eda)
+        ;
+
+        
+    
+    
+            var circle_marker_e4f6672951256784baed1b9efe70d74d = L.circleMarker(
+                [9.9782558, 76.3842998],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var marker_293f46526834c753410205534372cc67 = L.marker(
+                [9.9782558, 76.3842998],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_d279931deb717f6bb313aea880d6d5aa = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_293f46526834c753410205534372cc67.setIcon(icon_d279931deb717f6bb313aea880d6d5aa);
+        
+    
+        var popup_0c25ccfd11f3cfb9a64de05dffc102f9 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_43ce0b735cff51f2da4cf0e462b2d70c = $(`<div id="html_43ce0b735cff51f2da4cf0e462b2d70c" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 105.6°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_0c25ccfd11f3cfb9a64de05dffc102f9.setContent(html_43ce0b735cff51f2da4cf0e462b2d70c);
+            
+        
+
+        marker_293f46526834c753410205534372cc67.bindPopup(popup_0c25ccfd11f3cfb9a64de05dffc102f9)
+        ;
+
+        
+    
+    
+            var marker_19a6a019a569f7d922c9cd85c780d259 = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_b2b9f61f7844581977c3522bdd917a63 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_19a6a019a569f7d922c9cd85c780d259.setIcon(icon_b2b9f61f7844581977c3522bdd917a63);
+        
+    
+        var popup_44fdc2976de2295bdbafdb0065d6024d = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ac661ec7c15d14254b08978e06be2cf8 = $(`<div id="html_ac661ec7c15d14254b08978e06be2cf8" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_44fdc2976de2295bdbafdb0065d6024d.setContent(html_ac661ec7c15d14254b08978e06be2cf8);
+            
+        
+
+        marker_19a6a019a569f7d922c9cd85c780d259.bindPopup(popup_44fdc2976de2295bdbafdb0065d6024d)
+        ;
+
+        
+    
+    
+            var marker_264c63b3ca8432033ad2f747f1ecbd8a = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_53acce0b26466ab7e732f7c107b7810c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_264c63b3ca8432033ad2f747f1ecbd8a.setIcon(icon_53acce0b26466ab7e732f7c107b7810c);
+        
+    
+        var popup_f212a4a39652561cd714959834e9d77d = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_b5be30476c1e69cabcc5abc5b107fb15 = $(`<div id="html_b5be30476c1e69cabcc5abc5b107fb15" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_f212a4a39652561cd714959834e9d77d.setContent(html_b5be30476c1e69cabcc5abc5b107fb15);
+            
+        
+
+        marker_264c63b3ca8432033ad2f747f1ecbd8a.bindPopup(popup_f212a4a39652561cd714959834e9d77d)
+        ;
+
+        
+    
+    
+            var marker_1212e32082ba3bdef5a4363c8c2455a3 = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_714d2afdc36970b3de4d340954b1cf18 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_1212e32082ba3bdef5a4363c8c2455a3.setIcon(icon_714d2afdc36970b3de4d340954b1cf18);
+        
+    
+        var popup_07493591497984c1b358f1b01b0abeca = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ebc54a9bbf023ce06e33cf108f21ce29 = $(`<div id="html_ebc54a9bbf023ce06e33cf108f21ce29" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_07493591497984c1b358f1b01b0abeca.setContent(html_ebc54a9bbf023ce06e33cf108f21ce29);
+            
+        
+
+        marker_1212e32082ba3bdef5a4363c8c2455a3.bindPopup(popup_07493591497984c1b358f1b01b0abeca)
+        ;
+
+        
+    
+    
+            var marker_27d863311eb5210ecf6b993a3b049402 = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_dad0fc6d6f8ecc5b453b9b89af63b863 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_27d863311eb5210ecf6b993a3b049402.setIcon(icon_dad0fc6d6f8ecc5b453b9b89af63b863);
+        
+    
+        var popup_3d9bba9d9fc7acd1128aaac613ffb33b = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_8522b20e42bf8148bbdd453c276bcff0 = $(`<div id="html_8522b20e42bf8148bbdd453c276bcff0" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_3d9bba9d9fc7acd1128aaac613ffb33b.setContent(html_8522b20e42bf8148bbdd453c276bcff0);
+            
+        
+
+        marker_27d863311eb5210ecf6b993a3b049402.bindPopup(popup_3d9bba9d9fc7acd1128aaac613ffb33b)
+        ;
+
+        
+    
+    
+            var marker_0fe3d397d2d1f9c13bee95d10d9ee1b9 = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_e3263dcd4cb0c4790f257d37ff6400c0 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_0fe3d397d2d1f9c13bee95d10d9ee1b9.setIcon(icon_e3263dcd4cb0c4790f257d37ff6400c0);
+        
+    
+        var popup_95d46050a6de2b71250d48ed67065840 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_2e461bb8fcd62b1c0c154253e20cce18 = $(`<div id="html_2e461bb8fcd62b1c0c154253e20cce18" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_95d46050a6de2b71250d48ed67065840.setContent(html_2e461bb8fcd62b1c0c154253e20cce18);
+            
+        
+
+        marker_0fe3d397d2d1f9c13bee95d10d9ee1b9.bindPopup(popup_95d46050a6de2b71250d48ed67065840)
+        ;
+
+        
+    
+    
+            var marker_722311a361a79c5770cefa35494a947a = L.marker(
+                [9.9784531, 76.3856137],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_2b47ec1305260c9f12e4936dcaaf9c57 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_722311a361a79c5770cefa35494a947a.setIcon(icon_2b47ec1305260c9f12e4936dcaaf9c57);
+        
+    
+        var popup_543656b8386b0e2c51750815c011512f = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_2caf44476fa4aed2885f6b663797102e = $(`<div id="html_2caf44476fa4aed2885f6b663797102e" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>NATUREMART HOLDINGS</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Thozhuppadan Building, Ambalamedu, Kochi<br>                     <small>Lat: 9.9784531, Lon: 76.3856137</small>                 </div>             </div>`)[0];
+                popup_543656b8386b0e2c51750815c011512f.setContent(html_2caf44476fa4aed2885f6b663797102e);
+            
+        
+
+        marker_722311a361a79c5770cefa35494a947a.bindPopup(popup_543656b8386b0e2c51750815c011512f)
+        ;
+
+        
+    
+    
+            var marker_34edda6cc5cb58d83df3b73472ee7c27 = L.marker(
+                [9.977072650673668, 76.38453008800451],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_5e028eee2fc8fb5495efc73421039943 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag", "iconColor": "white", "markerColor": "green", "prefix": "fa"}
+            );
+            marker_34edda6cc5cb58d83df3b73472ee7c27.setIcon(icon_5e028eee2fc8fb5495efc73421039943);
+        
+    
+        var popup_4a1521065e40e930b541b9f1b4a66617 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_be3a781573cc0fc99e6fe2ed0c5d953c = $(`<div id="html_be3a781573cc0fc99e6fe2ed0c5d953c" style="width: 100.0%; height: 100.0%;">             <div style="font-family: Arial, sans-serif;">                 <h4>Route Information</h4>                 <b>Start:</b> X9GM+MWC, Aasramam Rd, Kochi, Kerala 682303, India<br>                 <b>Distance:</b> 0.5 km<br>                 <b>Duration:</b> 2 mins<br>                 <b>Total Turns:</b> 2<br>                 <b>Blind Spots:</b> 1<br>                 <small>Exercise caution at marked hazard points</small>             </div>         </div>`)[0];
+                popup_4a1521065e40e930b541b9f1b4a66617.setContent(html_be3a781573cc0fc99e6fe2ed0c5d953c);
+            
+        
+
+        marker_34edda6cc5cb58d83df3b73472ee7c27.bindPopup(popup_4a1521065e40e930b541b9f1b4a66617)
+        ;
+
+        
+    
+    
+            var marker_0283a49ef58a89bc591568faebe4c0b9 = L.marker(
+                [9.98008, 76.38567],
+                {}
+            ).addTo(map_a99998bfbf4f4a5224ba6e486a760bbd);
+        
+    
+            var icon_f7aadf00f7c9baaef3a482abcc999721 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag-checkered", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_0283a49ef58a89bc591568faebe4c0b9.setIcon(icon_f7aadf00f7c9baaef3a482abcc999721);
+        
+    
+        var popup_f5873cd986086a5831b7df7a56f96cf9 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_131a19201401f8f22b40edbdc0181ff0 = $(`<div id="html_131a19201401f8f22b40edbdc0181ff0" style="width: 100.0%; height: 100.0%;">End: X9HP+W9X, Puthiyaroad Junction- Karimugal - Kadayerupu Rd, Ambalamedu, Kochi, Kerala 682303, India</div>`)[0];
+                popup_f5873cd986086a5831b7df7a56f96cf9.setContent(html_131a19201401f8f22b40edbdc0181ff0);
+            
+        
+
+        marker_0283a49ef58a89bc591568faebe4c0b9.bindPopup(popup_f5873cd986086a5831b7df7a56f96cf9)
+        ;
+
+        
+    
+</script>
+</html>
